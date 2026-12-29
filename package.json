@@ -1,0 +1,13 @@
+{
+  "name": "lknzmzd-travelguard",
+  "private": true,
+  "version": "0.5.0",
+  "description": "Travelguard browser regression suite",
+  "scripts": {
+    "test": "playwright test",
+    "test:headed": "playwright test --headed"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.58.0"
+  }
+}
