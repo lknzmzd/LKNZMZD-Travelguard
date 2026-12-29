@@ -1,0 +1,113 @@
+const { test, expect } = require('@playwright/test');
+
+const KEY = 'lknzmzd.travelguard.v1';
+async function createTrip(page, name = 'Berlin weekend') {
+  await page.getByRole('button', { name: '+ New trip' }).click();
+  const dialog = page.locator('#modal');
+  await dialog.locator('[name="name"]').fill(name);
+  await dialog.locator('[name="destination"]').fill('Berlin, Germany');
+  await dialog.locator('[name="start"]').fill('2027-03-10');
+  await dialog.locator('[name="end"]').fill('2027-03-14');
+  await dialog.locator('[name="budget"]').fill('500');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).not.toBeVisible();
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(key => localStorage.removeItem(key), KEY);
+  await page.reload();
+});
+
+test('creates a trip and retains it after reload', async ({ page }) => {
+  await createTrip(page);
+  await expect(page.locator('#subtitle')).toContainText('Berlin, Germany');
+  await page.reload();
+  await expect(page.locator('#trip-select')).toHaveValue(/.+/);
+  await expect(page.locator('#subtitle')).toContainText('Berlin, Germany');
+  const stored = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), KEY);
+  expect(stored.trips).toHaveLength(1);
+  expect(stored.trips[0].budget).toBe(500);
+});
+
+test('rejects end date before start date', async ({ page }) => {
+  page.on('dialog', dialog => dialog.accept());
+  await page.getByRole('button', { name: '+ New trip' }).click();
+  const dialog = page.locator('#modal');
+  await dialog.locator('[name="name"]').fill('Bad dates');
+  await dialog.locator('[name="destination"]').fill('Paris');
+  await dialog.locator('[name="start"]').fill('2027-03-14');
+  await dialog.locator('[name="end"]').fill('2027-03-10');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeVisible();
+  expect(await page.evaluate(key => localStorage.getItem(key), KEY)).toBeNull();
+});
+
+test('tracks packing completion and expenses', async ({ page }) => {
+  await createTrip(page);
+  await page.locator('[data-page="packing"]').click();
+  await page.locator('[data-action="add"][data-type="packing"]').click();
+  await page.locator('#modal [name="title"]').fill('Passport checklist');
+  await page.locator('#modal button[type="submit"]').click();
+  await page.locator('[data-action="toggle"]').check();
+  await page.locator('[data-page="expenses"]').click();
+  await page.locator('[data-action="add"][data-type="expenses"]').click();
+  await page.locator('#modal [name="title"]').fill('Train');
+  await page.locator('#modal [name="amount"]').fill('65');
+  await page.locator('#modal [name="date"]').fill('2027-03-10');
+  await page.locator('#modal button[type="submit"]').click();
+  await expect(page.getByText('Spending by category')).toBeVisible();
+  await expect(page.getByText('€65.00').first()).toBeVisible();
+  await page.reload();
+  const stored = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), KEY);
+  expect(stored.packing[0].done).toBe(true);
+  expect(stored.expenses[0].amount).toBe(65);
+});
+
+test('groups itinerary by day and flags out-of-range activities', async ({ page }) => {
+  await createTrip(page);
+  await page.locator('[data-page="itinerary"]').click();
+  await page.locator('[data-action="add"][data-type="itinerary"]').click();
+  await page.locator('#modal [name="title"]').fill('Museum');
+  await page.locator('#modal [name="date"]').fill('2027-03-20');
+  await page.locator('#modal button[type="submit"]').click();
+  await expect(page.getByText('Day-by-day itinerary')).toBeVisible();
+  await expect(page.getByText('Museum')).toBeVisible();
+  await expect(page.getByText(/outside the trip dates/)).toBeVisible();
+});
+
+test('rejects malformed imported backup without losing current trip', async ({ page }) => {
+  await createTrip(page);
+  page.on('dialog', dialog => dialog.accept());
+  const malformed = {
+    version: 1, active: 'trip-1',
+    trips: [{ id: 'trip-1', name: 'Imported', destination: 'Rome', start: '2027-01-01', end: '2027-01-02', budget: 50, currency: 'EUR', status: 'Planning' }],
+    itinerary: [{ id: 'activity-1', tripId: 'missing-trip', title: 'Orphan', date: '2027-01-01' }],
+    bookings: [], packing: [], expenses: [], documents: []
+  };
+  await page.locator('#import-file').setInputFiles({
+    name: 'invalid.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(malformed))
+  });
+  await expect(page.locator('#subtitle')).toContainText('Berlin, Germany');
+  const stored = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), KEY);
+  expect(stored.trips[0].name).toBe('Berlin weekend');
+});
+
+test('app shell is cached for offline reload after service worker activation', async ({ page, browserName, isMobile }) => {
+  test.skip(browserName !== 'chromium' || isMobile, 'Service worker offline check runs in desktop Chromium');
+  // Service workers require secure contexts; localhost is a secure context.
+  await page.goto('/');
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.register('./sw.js');
+    await navigator.serviceWorker.ready;
+  });
+  await expect.poll(async () => page.evaluate(async () => !!(await caches.match('./index.html')))).toBe(true);
+  await page.context().setOffline(true);
+  try {
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+  } finally {
+    await page.context().setOffline(false);
+  }
+});
