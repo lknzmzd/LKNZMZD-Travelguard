@@ -66,7 +66,7 @@ test('tracks packing completion and expenses', async ({ page }) => {
 
 test('groups itinerary by day and flags out-of-range activities', async ({ page }) => {
   await createTrip(page);
-  await page.locator('[data-page="itinerary"]').click();
+  await page.locator('#navigation [data-page="itinerary"]').click();
   await page.locator('[data-action="add"][data-type="itinerary"]').click();
   await page.locator('#modal [name="title"]').fill('Museum');
   await page.locator('#modal [name="date"]').fill('2027-03-20');
@@ -110,4 +110,23 @@ test('app shell is cached for offline reload after service worker activation', a
   } finally {
     await page.context().setOffline(false);
   }
+});
+
+test('imports a valid backup and preserves it after reload', async ({ page }) => {
+  const validBackup = {
+    version: 1, active: 'trip-1',
+    trips: [{ id: 'trip-1', name: 'Rome holiday', destination: 'Rome', start: '2027-05-01', end: '2027-05-07', budget: 750, currency: 'EUR', status: 'Planning' }],
+    itinerary: [{ id: 'activity-1', tripId: 'trip-1', title: 'Colosseum', date: '2027-05-03', time: '10:00', location: 'Rome', notes: '' }],
+    bookings: [], packing: [], expenses: [], documents: []
+  };
+  page.on('dialog', dialog => dialog.accept());
+  await page.locator('#import-file').setInputFiles({
+    name: 'valid.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(validBackup))
+  });
+  await expect(page.locator('#subtitle')).toContainText('Rome');
+  await page.reload();
+  await expect(page.locator('#subtitle')).toContainText('Rome');
+  const stored = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), KEY);
+  expect(stored.itinerary[0].title).toBe('Colosseum');
 });
