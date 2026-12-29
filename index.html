@@ -13,7 +13,7 @@ function valid(d){
  const sections=['trips','itinerary','bookings','packing','expenses','documents'];
  if(!sections.every(k=>Array.isArray(d[k])&&d[k].length<=5000)||Object.keys(d).length>30)return false;
  const string=(v,max=1000)=>typeof v==='string'&&v.length<=max;
- const iso=v=>typeof v==='string'&&/^\\d{4}-\\d{2}-\\d{2}$/.test(v)&&!Number.isNaN(Date.parse(v+'T12:00:00Z'))&&new Date(v+'T12:00:00Z').toISOString().slice(0,10)===v;
+ const iso=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&!Number.isNaN(Date.parse(v+'T12:00:00Z'))&&new Date(v+'T12:00:00Z').toISOString().slice(0,10)===v;
  const ids=new Set(),tripIds=new Set();
  for(const t of d.trips){
   if(!t||typeof t!=='object'||!string(t.id,100)||!t.id||ids.has(t.id)||!string(t.name,300)||!string(t.destination,300)||!iso(t.start)||!iso(t.end)||t.end<t.start||!['EUR','USD','GBP','PLN','AZN','TRY','CHF','JPY'].includes(t.currency)||!Number.isFinite(t.budget)||t.budget<0||t.budget>1e12||!string(t.status,50))return false;
