@@ -130,3 +130,38 @@ test('imports a valid backup and preserves it after reload', async ({ page }) =>
   const stored = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), KEY);
   expect(stored.itinerary[0].title).toBe('Colosseum');
 });
+
+test('exports and restores a complete backup without losing linked records', async ({ page }) => {
+  await createTrip(page, 'Export trip');
+  await page.locator('#navigation [data-page="itinerary"]').click();
+  await page.locator('[data-action="add"][data-type="itinerary"]').click();
+  await page.locator('#modal [name="title"]').fill('Walking tour');
+  await page.locator('#modal [name="date"]').fill('2027-03-11');
+  await page.locator('#modal button[type="submit"]').click();
+
+  const downloadPromise = page.waitForEvent('download');
+  await page.locator('[data-action="export"]').click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/^travelguard-backup-\\d{4}-\\d{2}-\\d{2}\\.json$/);
+  const chunks = [];
+  const stream = await download.createReadStream();
+  for await (const chunk of stream) chunks.push(chunk);
+  const backup = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  expect(backup.trips[0].name).toBe('Export trip');
+  expect(backup.itinerary[0].title).toBe('Walking tour');
+
+  await page.evaluate(key => localStorage.removeItem(key), KEY);
+  await page.reload();
+  await expect(page.locator('#trip-select')).toHaveValue('');
+  page.on('dialog', dialog => dialog.accept());
+  await page.locator('#import-file').setInputFiles({
+    name: 'travelguard-backup.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(backup))
+  });
+  await expect(page.locator('#subtitle')).toContainText('Berlin, Germany');
+  await page.locator('#navigation [data-page="itinerary"]').click();
+  await expect(page.getByText('Walking tour')).toBeVisible();
+  const restored = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), KEY);
+  expect(restored).toEqual(backup);
+});
