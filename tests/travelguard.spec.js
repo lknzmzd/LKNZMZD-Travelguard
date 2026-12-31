@@ -142,7 +142,7 @@ test('exports and restores a complete backup without losing linked records', asy
   const downloadPromise = page.waitForEvent('download');
   await page.locator('[data-action="export"]').click();
   const download = await downloadPromise;
-  expect(download.suggestedFilename()).toMatch(/^travelguard-backup-\\d{4}-\\d{2}-\\d{2}\\.json$/);
+  expect(download.suggestedFilename()).toMatch(/^travelguard-backup-\d{4}-\d{2}-\d{2}\.json$/);
   const chunks = [];
   const stream = await download.createReadStream();
   for await (const chunk of stream) chunks.push(chunk);
@@ -166,29 +166,6 @@ test('exports and restores a complete backup without losing linked records', asy
   expect(restored).toEqual(backup);
 });
 
-test('exports a restorable JSON backup with trip and linked records', async ({ page }) => {
-  await createTrip(page, 'Export test');
-  await page.locator('#navigation [data-page="itinerary"]').click();
-  await page.locator('[data-action="add"][data-type="itinerary"]').click();
-  await page.locator('#modal [name="title"]').fill('Museum visit');
-  await page.locator('#modal [name="date"]').fill('2027-03-11');
-  await page.locator('#modal button[type="submit"]').click();
-
-  const [download] = await Promise.all([
-    page.waitForEvent('download'),
-    page.locator('[data-action="export"]').click()
-  ]);
-  expect(download.suggestedFilename()).toMatch(/^travelguard-backup-\\d{4}-\\d{2}-\\d{2}\\.json$/);
-  const chunks = [];
-  const stream = require('fs').createReadStream(await download.path());
-  for await (const chunk of stream) chunks.push(chunk);
-  const backup = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-  expect(backup.trips).toHaveLength(1);
-  expect(backup.itinerary).toHaveLength(1);
-  expect(backup.itinerary[0].tripId).toBe(backup.trips[0].id);
-  expect(backup.trips[0].name).toBe('Export test');
-});
-
 test('zero-cost expense categories never render NaN percentages', async ({ page }) => {
   await createTrip(page);
   await page.locator('#navigation [data-page="expenses"]').click();
@@ -198,5 +175,5 @@ test('zero-cost expense categories never render NaN percentages', async ({ page 
   await page.locator('#modal [name="date"]').fill('2027-03-10');
   await page.locator('#modal button[type="submit"]').click();
   await expect(page.locator('[role="meter"]').first()).toHaveAttribute('aria-valuenow', '0');
-  expect(await page.locator('[role="meter"]').first().getAttribute('style')).not.toContain('NaN');
+  await expect(page.locator('[role="meter"] > div').first()).toHaveAttribute('style', /width:\\s*0%/);
 });
