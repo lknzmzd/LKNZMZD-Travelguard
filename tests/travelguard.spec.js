@@ -175,5 +175,5 @@ test('zero-cost expense categories never render NaN percentages', async ({ page 
   await page.locator('#modal [name="date"]').fill('2027-03-10');
   await page.locator('#modal button[type="submit"]').click();
   await expect(page.locator('[role="meter"]').first()).toHaveAttribute('aria-valuenow', '0');
-  await expect(page.locator('[role="meter"] > div').first()).toHaveAttribute('style', /width:\\s*0%/);
+  await expect(page.locator('[role="meter"] > div').first()).toHaveAttribute('style', /width:\s*0%/);
 });
