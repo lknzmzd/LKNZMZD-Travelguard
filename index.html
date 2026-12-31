@@ -62,7 +62,7 @@ function expenseBreakdown(t){
  const sums=new Map();items('expenses').forEach(x=>sums.set(x.category||'Other',(sums.get(x.category||'Other')||0)+Number(x.amount||0)));
  const entries=[...sums].sort((a,b)=>b[1]-a[1]);
  const total=entries.reduce((a,x)=>a+x[1],0);
- return '<div class="panel section"><h2>Spending by category</h2>'+(entries.length?entries.map(([name,value])=>'<div class="budgetrow"><span>'+esc(name)+'</span><div class="progress" role="meter" aria-label="'+esc(name)+' share" aria-valuenow="'+Math.round(value/total*100)+'" aria-valuemin="0" aria-valuemax="100"><div style="width:'+Math.min(100,value/total*100)+'%"></div></div><strong>'+money(value,t.currency)+'</strong></div>').join(''):empty('No expenses recorded yet.'))+'<p class="muted">Budget remaining: <strong class="'+(Number(t.budget)<total?'overbudget':'')+'">'+money(Number(t.budget)-total,t.currency)+'</strong></p></div>';
+ return '<div class="panel section"><h2>Spending by category</h2>'+(entries.length?entries.map(([name,value])=>'<div class="budgetrow"><span>'+esc(name)+'</span><div class="progress" role="meter" aria-label="'+esc(name)+' share" aria-valuenow="'+Math.round(total>0?value/total*100:0)+'" aria-valuemin="0" aria-valuemax="100"><div style="width:'+Math.min(100,total>0?value/total*100:0)+'%"></div></div><strong>'+money(value,t.currency)+'</strong></div>').join(''):empty('No expenses recorded yet.'))+'<p class="muted">Budget remaining: <strong class="'+(Number(t.budget)<total?'overbudget':'')+'">'+money(Number(t.budget)-total,t.currency)+'</strong></p></div>';
 }
 const originalOverview=overview;
 overview=function(){const t=trip();return originalOverview()+(t?tripWarnings(t)+expenseBreakdown(t):'')};
