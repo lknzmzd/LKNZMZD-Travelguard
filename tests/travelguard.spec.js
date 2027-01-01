@@ -177,3 +177,24 @@ test('zero-cost expense categories never render NaN percentages', async ({ page 
   await expect(page.locator('[role="meter"]').first()).toHaveAttribute('aria-valuenow', '0');
   await expect(page.locator('[role="meter"] > div').first()).toHaveAttribute('style', /width:\s*0%/);
 });
+
+test('detects simultaneous itinerary activities and clears warning after time change', async ({ page }) => {
+  await createTrip(page);
+  await page.locator('#navigation [data-page="itinerary"]').click();
+  for (const title of ['Museum', 'Train departure']) {
+    await page.locator('[data-action="add"][data-type="itinerary"]').click();
+    await page.locator('#modal [name="title"]').fill(title);
+    await page.locator('#modal [name="date"]').fill('2027-03-11');
+    await page.locator('#modal [name="time"]').fill('10:30');
+    await page.locator('#modal button[type="submit"]').click();
+  }
+  await expect(page.getByText('Schedule conflicts (1)')).toBeVisible();
+  await expect(page.getByText(/Museum, Train departure/)).toBeVisible();
+  const entry = page.locator('.item').filter({ hasText: 'Train departure' });
+  await entry.locator('[data-action="edit"]').click();
+  await page.locator('#modal [name="time"]').fill('12:00');
+  await page.locator('#modal button[type="submit"]').click();
+  await expect(page.getByText('Schedule conflicts (1)')).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByText('Schedule conflicts (1)')).toHaveCount(0);
+});
