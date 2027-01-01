@@ -54,7 +54,7 @@ function itineraryConflicts(){
  const slots=new Map();
  for(const activity of items('itinerary')){
   const time=typeof activity.time==='string'?activity.time.trim():'';
-  if(!activity.date||!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(time))continue;
+  if(!activity.date||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time))continue;
   const slot=activity.date+'T'+time;
   if(!slots.has(slot))slots.set(slot,[]);
   slots.get(slot).push(activity);
