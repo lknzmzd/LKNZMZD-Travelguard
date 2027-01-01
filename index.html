@@ -50,6 +50,22 @@ function itineraryDays(arr){
  arr.forEach(x=>{const key=x.date||'Unscheduled';if(!groups.has(key))groups.set(key,[]);groups.get(key).push(x)});
  return [...groups].map(([day,entries])=>'<section class="daygroup"><div class="daytitle"><span>'+esc(day==='Unscheduled'?day:date(day))+'</span><span class="daycount">'+entries.length+' '+(entries.length===1?'activity':'activities')+'</span></div><div class="timeline">'+list('itinerary',entries)+'</div></section>').join('');
 }
+function itineraryConflicts(){
+ const slots=new Map();
+ for(const activity of items('itinerary')){
+  const time=typeof activity.time==='string'?activity.time.trim():'';
+  if(!activity.date||!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(time))continue;
+  const slot=activity.date+'T'+time;
+  if(!slots.has(slot))slots.set(slot,[]);
+  slots.get(slot).push(activity);
+ }
+ return [...slots.entries()].filter(([,entries])=>entries.length>1).sort((a,b)=>a[0].localeCompare(b[0]));
+}
+function itineraryConflictNotice(){
+ const conflicts=itineraryConflicts();
+ if(!conflicts.length)return '';
+ return '<div class="warning" role="status"><strong>Schedule conflicts ('+conflicts.length+')</strong><p>Activities starting at the same time may overlap. Review these times:</p><ul>'+conflicts.map(([slot,entries])=>'<li>'+esc(date(slot.slice(0,10)))+' at '+esc(slot.slice(11))+' — '+entries.map(x=>esc(x.title)).join(', ')+'</li>').join('')+'</ul></div>';
+}
 function tripWarnings(t){
  const bad=items('itinerary').filter(x=>x.date&&(x.date<t.start||x.date>t.end));
  const missing=items('documents').filter(x=>x.status==='Needs renewal'||x.status==='To check');
@@ -65,9 +81,9 @@ function expenseBreakdown(t){
  return '<div class="panel section"><h2>Spending by category</h2>'+(entries.length?entries.map(([name,value])=>'<div class="budgetrow"><span>'+esc(name)+'</span><div class="progress" role="meter" aria-label="'+esc(name)+' share" aria-valuenow="'+Math.round(total>0?value/total*100:0)+'" aria-valuemin="0" aria-valuemax="100"><div style="width:'+Math.min(100,total>0?value/total*100:0)+'%"></div></div><strong>'+money(value,t.currency)+'</strong></div>').join(''):empty('No expenses recorded yet.'))+'<p class="muted">Budget remaining: <strong class="'+(Number(t.budget)<total?'overbudget':'')+'">'+money(Number(t.budget)-total,t.currency)+'</strong></p></div>';
 }
 const originalOverview=overview;
-overview=function(){const t=trip();return originalOverview()+(t?tripWarnings(t)+expenseBreakdown(t):'')};
+overview=function(){const t=trip();return originalOverview()+(t?tripWarnings(t)+itineraryConflictNotice()+expenseBreakdown(t):'')};
 const originalCollection=collection;
-collection=function(type){if(!trip())return originalCollection(type);if(type==='itinerary'){const arr=items('itinerary').slice().sort((a,b)=>(a.date+' '+(a.time||'')).localeCompare(b.date+' '+(b.time||'')));return '<section class="section"><div class="sectionhead"><h2>Day-by-day itinerary</h2><button class="btn" data-action="add" data-type="itinerary">+ Add activity</button></div>'+tripWarnings(trip())+(arr.length?itineraryDays(arr):empty('No activities yet. Add your first activity.'))+'</section>'}return originalCollection(type)+(type==='expenses'?expenseBreakdown(trip()):'')};
+collection=function(type){if(!trip())return originalCollection(type);if(type==='itinerary'){const arr=items('itinerary').slice().sort((a,b)=>(a.date+' '+(a.time||'')).localeCompare(b.date+' '+(b.time||'')));return '<section class="section"><div class="sectionhead"><h2>Day-by-day itinerary</h2><button class="btn" data-action="add" data-type="itinerary">+ Add activity</button></div>'+tripWarnings(trip())+itineraryConflictNotice()+(arr.length?itineraryDays(arr):empty('No activities yet. Add your first activity.'))+'</section>'}return originalCollection(type)+(type==='expenses'?expenseBreakdown(trip()):'')};
 render();
 if('serviceWorker' in navigator&&location.protocol==='https:'){
  window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(err=>console.warn('Offline support unavailable:',err)));
